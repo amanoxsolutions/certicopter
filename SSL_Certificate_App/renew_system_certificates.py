@@ -13,12 +13,13 @@ from ping3 import ping
 from certbot_utils import create_final_certificate_zip
 from certificatemanager_abc import CertificateManager
 from nutanix_executor import NutanixCertificateManager
-from rubrik_executor import RubrikCertificateManager
 from hycu_executor import HYCUCertificateManager
 from paloalto_executor import PaloAltoCertificateManager
 from vamax_executor import VAMaxCertificateManager
 from vsphere_executor import VSphereCertificateManager
 from rds_executor import RDSCertificateManager
+from rubrik_rsc_executor import RubrikRscCertificateManager
+from nutanix_rsc_executor import NutanixRscCertificateManager
 from config_manager import (
     load_configuration_file,
     get_provider_instances,

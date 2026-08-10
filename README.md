@@ -223,6 +223,8 @@ Documentation for this project can be found in the `docs/` directory:
 - `coding_guidelines.md` - Coding standards and best practices
 - `enpoints.md` - API documentation and endpoints
 - `common_errors.md` - List of most common errors that can happen during execution
+- `rds_provider.md` - Windows Remote Desktop Services provider (WinRM / CredSSP / `Set-RDCertificate`)
+- `rsc_providers.md` - Rubrik Security Cloud providers (`rubrik_rsc` appliance web cert + `nutanix_rsc` Prism Central → Rubrik, GraphQL)
 
 Additional documentation is available in the code comments and docstrings. The main README provides only a high-level overview of the project.
 

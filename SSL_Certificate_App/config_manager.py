@@ -21,12 +21,13 @@ save_certificates: Optional[bool] = None
 # Provider mappings
 CERTIFICATE_MANAGER_MAP = {
     "nutanix": "NutanixCertificateManager",
-    "rubrik": "RubrikCertificateManager",
     "hycu": "HYCUCertificateManager",
     "paloalto": "PaloAltoCertificateManager",
     "vamax": "VAMaxCertificateManager",
     "vsphere": "VSphereCertificateManager",
-    "rds": "RDSCertificateManager"
+    "rds": "RDSCertificateManager",
+    "rubrik_rsc": "RubrikRscCertificateManager",
+    "nutanix_rsc": "NutanixRscCertificateManager"
 }
 
 # DNS Plugin Mapping

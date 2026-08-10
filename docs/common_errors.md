@@ -60,3 +60,19 @@ See `docs/rds_provider.md` for the full guide. Most common failures:
 - **Problem**: Certicopter is skipped with a ping/ICMP warning.
   - **Cause**: ICMP blocked to the RDS server.
   - **Solution**: `check_instance_connection` already falls back to a TCP check on 5985 — ensure that port is reachable from the Certicopter host.
+
+## Rubrik Security Cloud (`rubrik_rsc` / `nutanix_rsc`)
+See `docs/rsc_providers.md` for the full guide.
+
+- **Problem**: `INVALID_ARGUMENT: fid <x> ... CertificatePayload.CertificateId ... does not exist`
+  - **Cause**: wrong identifier passed to `setWebSignedCertificate`.
+  - **Solution**: use the cluster-scoped `cdmCertUuid` from the `addGlobalCertificate` response (`clusters[].cdmCertUuid`) — not the numeric `certificateId` nor the global `certificateFid`.
+- **Problem**: `Rubrik cluster '<name>' not found via ClusterListQuery`
+  - **Cause**: `RUBRIK_RSC_SYSTEM_n_CLUSTER_NAME` doesn't match the RSC display name.
+  - **Solution**: use the exact cluster name shown in RSC (Cluster Settings / cluster list).
+- **Problem**: `No certificate found on disk for Prism Central <domain>` (`nutanix_rsc`)
+  - **Cause**: the Prism Central domain isn't configured as a `nutanix` instance, so no certificate was issued before the Rubrik push.
+  - **Solution**: configure the same domain under `nutanix` (issues + installs) as well as `nutanix_rsc` (pushes).
+- **Problem**: RSC calls fail with authentication errors.
+  - **Cause**: missing/incorrect global `RSC_*` env vars.
+  - **Solution**: fill `RSC_CLIENT_ID` / `RSC_CLIENT_SECRET` / `RSC_ACCESS_TOKEN_URI` / `RSC_GRAPHQL_URL` from the RSC service account JSON.
