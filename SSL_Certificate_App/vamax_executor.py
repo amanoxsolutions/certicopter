@@ -32,7 +32,7 @@ class VAMaxCertificateManager(CertificateManager):
         self.password = password
         self.secure_url = f"https://{self.domain}:9443"
         logger.debug(f"Connection url: {self.secure_url}")
-        self.url_get = f"{self.secure_url}/lbadmin/ajax/get_ssl.php"
+        self.url_get = f"{self.secure_url}/lbadmin/config/ajax/get_ssl.php"
         logger.debug(f"Get url: {self.url_get}")
         self.url_ssl_category = f"{self.secure_url}/lbadmin/config/sslcert.php"
         logger.debug(f"Post url: {self.url_ssl_category}")
@@ -85,13 +85,15 @@ class VAMaxCertificateManager(CertificateManager):
 
             # Exchange the old with the new certificate
             self.exchange_old_with_new_certificate(new_certificate_name)
-            
-            # Filter the certificate to find out which one is the older one
-            earliest_certificate_iteration_tag = self.get_earliest_certificate_tag()
-            earliest_certificate_name = self.get_earliest_certificate_name(earliest_certificate_iteration_tag)
 
-            # Delete the old certificate
-            self.delete_old_certificate(earliest_certificate_name=earliest_certificate_name, earliest_certificate_iteration_tag=earliest_certificate_iteration_tag)
+            # Find ALL old Certicopter certificates for this domain, EXCLUDING the one just installed
+            old_certificates = self.get_deletable_certificates(new_certificate_name)
+
+            # Delete them all in one batch (nothing happens if there are none)
+            if old_certificates:
+                self.delete_old_certificates(old_certificates)
+            else:
+                logger.info(f"No old certificates to delete for {self.domain}")
 
         except Exception as e:
             logger.error(f"Unexpected error happened for {self.domain}. Error message: {e}")
@@ -148,17 +150,23 @@ class VAMaxCertificateManager(CertificateManager):
             logger.error(f"Couldn't change old with new certificate")
             raise
 
-    def get_earliest_certificate_tag(self):
+    def get_deletable_certificates(self, new_certificate_name):
 
-        # Initialize the date and iteration tag of the older certificate
-        earliest_cert_idx = None
-        earliest_date = None
+        # Returns {index: name} of Certicopter-created certificates for this domain, EXCLUDING the
+        # newly installed one. Only certificates matching our naming pattern (domain_DD-MM-YYYY_HH-MM-SS,
+        # see generate_certificate_name) are considered, so manually uploaded or load-balanced service
+        # certificates are never touched.
+        deletable_certificates = {}
 
-        # Iteration tag is set to 0 to start getting the information of the first listed certificate with iteration tag 0
-        cert_idx = 0
+        # Matches names produced by generate_certificate_name() for this domain
+        name_pattern = re.compile(rf"^{re.escape(self.domain)}_\d{{2}}-\d{{2}}-\d{{4}}_\d{{2}}-\d{{2}}-\d{{2}}$")
 
-        # Loop through all certificates returned by the instacnce
-        while True:
+        # Hard upper bound so a changed/unmatched end-of-list message can never cause an infinite loop.
+        MAX_CERT_INDEX = 256
+        reached_end = False
+
+        # Loop through all certificates returned by the instance (index 0..MAX_CERT_INDEX-1)
+        for cert_idx in range(MAX_CERT_INDEX):
             params = {
                 "t": "cert",
                 "v": str(cert_idx)
@@ -167,81 +175,77 @@ class VAMaxCertificateManager(CertificateManager):
             # Get the certificate information of the certificate with the current iteration tag
             certificate_response_text = requests.get(url=self.url_get, params=params, auth=HTTPBasicAuth(self.username, self.password), verify=False).text
 
-            # Check if the certificate with the current iteration tag exists
-            if f"<label>The SSL Certificate can not be found.</label>" in certificate_response_text:
+            # Log the first response once so the actual response format can be inspected if needed
+            if cert_idx == 0:
+                logger.debug(f"Sample get_ssl response (index 0): {certificate_response_text[:500]}")
+
+            lower_text = certificate_response_text.lower()
+
+            # End of the list: either the appliance says the certificate can't be found (matched
+            # tolerantly, independent of exact wording/markup), or the response is not a certificate
+            # entry (a real certificate always carries a <from> issuance-date tag).
+            if "be found" in lower_text or "<from>" not in certificate_response_text:
+                logger.debug(f"Reached end of the certificate list at index {cert_idx}")
+                reached_end = True
                 break
 
-            # Check if the the certificate has the correct domain tag
-            if f"<domain>{self.domain}</domain>" in certificate_response_text:
+            # Extract this certificate's name from the "certs/<name>/" path in the response
+            name_match = re.search(r"certs/(.+?)/", certificate_response_text)
+            current_certificate_name = name_match.group(1) if name_match else None
+            if not current_certificate_name:
+                continue
 
-                # Extract the date when the certificate was issued from the "from" tag
-                current_certificate_date = certificate_response_text.split("<from>")[1].split("</from>")[0]
-                date_of_issunace = datetime.strptime(current_certificate_date, "%Y-%m-%d %H:%M:%S")
+            # SAFETY: never delete the certificate we just installed/activated
+            if current_certificate_name == new_certificate_name:
+                logger.debug(f"Skipping the newly installed certificate '{current_certificate_name}' at index {cert_idx}")
+                continue
 
-                # Check if there already exists an earliest_date or if the date safed in the variable is newer or older
-                if earliest_date is None or date_of_issunace < earliest_date:
-                    earliest_date = date_of_issunace
-                    earliest_cert_idx = cert_idx
+            # Only delete certificates that Certicopter created for this domain (name pattern match)
+            if name_pattern.match(current_certificate_name):
+                deletable_certificates[cert_idx] = current_certificate_name
+                logger.debug(f"Marked old certificate for deletion: '{current_certificate_name}' at index {cert_idx}")
 
-            # Increment the iteration tag to loop through all existing certificates until there is no one left
-            cert_idx += 1
-            logger.debug(f"The current iteration tag is: {cert_idx}")
+        if not reached_end:
+            logger.warning(f"Stopped after {MAX_CERT_INDEX} indices without an end-of-list marker for {self.domain}")
 
-        logger.debug(f"Issuance date of oldest certificate: {earliest_date}")
-        logger.debug(f"Tag of oldest certificate: {earliest_cert_idx}")
+        logger.debug(f"Found {len(deletable_certificates)} old certificate(s) to delete for {self.domain}")
 
-        return earliest_cert_idx
+        return deletable_certificates
     
-    def get_earliest_certificate_name(self, earliest_certificate_iteration_tag):
+    def delete_old_certificates(self, certificates):
+        # Batch-delete all given certificates in a single operation (matching the GUI, which sends
+        # all cert_name[index]=name pairs together). Batching avoids index shifting between deletions.
+        # 'certificates' is a {index: name} mapping.
+        if not certificates:
+            return
 
-        # Check if the iteration tag is still initialized with None or was incremented
-        if earliest_certificate_iteration_tag is not None:
-            params = {
-                "t": "cert",
-                "v": str(earliest_certificate_iteration_tag)
-            }
+        cert_name_params = {f"cert_name[{cert_idx}]": name for cert_idx, name in certificates.items()}
 
-            # Get the informations from the older certificate
-            old_certificate_response = requests.get(url=self.url_get, params=params, auth=HTTPBasicAuth(self.username, self.password), verify=False)
-
-            # Using the "re.search" function to look for a specific pattern in the certificate response text
-            # The pattern is designed to extract a certificate name from the URL-like string in "old_certificate_response.text"
-            match = re.search(r"certs/(.+?)/", old_certificate_response.text)
-
-            # Check if a match is found
-            if match:
-                # If a match is found, extract the first capturing group (the text between "certs/" and the next "/")
-                earliest_certificate_name = match.group(1)
-                logger.debug(f"The old certificate name is: {earliest_certificate_name}")
-                 # "earliest_certificate_name" now holds the extracted certificate name
-
-                return earliest_certificate_name
-
-            else:
-                logger.error("No match was found")
-                raise
-
-        else:
-            logger.error(f"No certificates found for domain '{self.domain}'")
-            raise
-    
-    def delete_old_certificate(self, earliest_certificate_name, earliest_certificate_iteration_tag):
-        params = {
-            "action":"remove",
-            "filterunused":"all",
-            f"cert_name[{earliest_certificate_iteration_tag}]": earliest_certificate_name
+        # Step 1: initiate removal (returns a confirmation page that carries a token)
+        remove_params = {
+            "action": "remove",
+            "certificatesearch": "",
+            "filterunused": "all"
         }
+        remove_params.update(cert_name_params)
 
-        requests.post(url=self.url_ssl_category, params=params, auth=HTTPBasicAuth(self.username, self.password), verify=False)
-        
-        params = {
-             "action":"remove_confirm",
-             "l": "e",
-             f"cert_name[{earliest_certificate_iteration_tag}]": earliest_certificate_name
+        remove_response = requests.post(url=self.url_ssl_category, params=remove_params, auth=HTTPBasicAuth(self.username, self.password), verify=False)
+
+        # The confirm step needs a token 't' (a unix-timestamp-like value). Parse it from the remove
+        # response if present, otherwise fall back to the current timestamp.
+        token_match = re.search(r"[?&]t=(\d+)", remove_response.text)
+        confirm_token = token_match.group(1) if token_match else str(int(datetime.now().timestamp()))
+
+        # Step 2: confirm the removal of all old certificates
+        confirm_params = {
+            "action": "remove_confirm",
+            "t": confirm_token,
+            "l": "e"
         }
+        confirm_params.update(cert_name_params)
 
-        # Confirm to remove the old certificate
-        requests.post(url=self.url_ssl_category, params=params, auth=HTTPBasicAuth(self.username, self.password), verify=False)
+        requests.post(url=self.url_ssl_category, params=confirm_params, auth=HTTPBasicAuth(self.username, self.password), verify=False)
+        logger.info(f"Requested deletion of {len(certificates)} old certificate(s) for {self.domain}: {list(certificates.values())} (token {confirm_token})")
 
     ### Implement this function if you want to work with the VAMax API ###
     #def get_certificate_information(self):
