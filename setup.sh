@@ -6,7 +6,7 @@
 readonly ENV_TEMPLATE_FILE="env_template.env"
 readonly CONFIG_FILE="SSL_Certificate_App/config.json"
 readonly HOSTING_PROVIDERS=("AWS (Route 53)" "DigitalOcean" "Cloudflare" "DNSimple" "DNS Made Easy" "Gehirn" "Google Cloud" "Linode" "LuadDNS" "IBM NS1" "OVH" "Sakura Cloud")
-readonly PROVIDERS=("nutanix" "rubrik" "hycu" "paloalto" "vsphere" "vamax")
+readonly PROVIDERS=("nutanix" "rubrik" "hycu" "paloalto" "vsphere" "vamax" "rds")
 
 # =============================================
 # Functions
@@ -264,6 +264,17 @@ $(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_API_TOKEN=
 $(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_DNS_IP_ADDRESSES=""
 EOF
             ;;
+        "rds")
+            cat >> "$ENV_TEMPLATE_FILE" <<EOF
+
+# $(echo "$provider" | tr '[:lower:]' '[:upper:]') - System ${system_num}
+$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_DOMAIN=""
+$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_CONNECTION_BROKER=""
+$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_USERNAME=""
+$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_PASSWORD=""
+$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_PFX_PASSPHRASE=""
+EOF
+            ;;
     esac
 }
 
@@ -318,6 +329,13 @@ EOF
                     echo "          \"domain_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_DOMAIN\"," >> "$CONFIG_FILE"
                     echo "          \"api_token_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_API_TOKEN\"," >> "$CONFIG_FILE"
                     echo "          \"dns_ip_addresses_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_DNS_IP_ADDRESSES\"" >> "$CONFIG_FILE"
+                    ;;
+                "rds")
+                    echo "          \"domain_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_DOMAIN\"," >> "$CONFIG_FILE"
+                    echo "          \"connection_broker_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_CONNECTION_BROKER\"," >> "$CONFIG_FILE"
+                    echo "          \"username_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_USERNAME\"," >> "$CONFIG_FILE"
+                    echo "          \"password_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_PASSWORD\"," >> "$CONFIG_FILE"
+                    echo "          \"pfx_passphrase_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_PFX_PASSPHRASE\"" >> "$CONFIG_FILE"
                     ;;
             esac
             

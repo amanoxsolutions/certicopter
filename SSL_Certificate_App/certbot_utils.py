@@ -58,7 +58,8 @@ def certificate_paths(domain: str, requested_paths: list[str]) -> tuple[str, ...
         "hycu_path": f"{config_manager.DEFAULT_CERTIFICATE_FOLDER}/etc/letsencrypt/live/{domain}/hycu.pem",
         "vamax_path": f"{config_manager.DEFAULT_CERTIFICATE_FOLDER}/etc/letsencrypt/live/{domain}/vamax.pem",
         "paloalto_path": f"{config_manager.DEFAULT_CERTIFICATE_FOLDER}/etc/letsencrypt/live/{domain}/paloalto.pem",
-        "rootChain_path": f"{config_manager.DEFAULT_CERTIFICATE_FOLDER}/etc/letsencrypt/live/{domain}/root.pem"
+        "rootChain_path": f"{config_manager.DEFAULT_CERTIFICATE_FOLDER}/etc/letsencrypt/live/{domain}/root.pem",
+        "rds_path": f"{config_manager.DEFAULT_CERTIFICATE_FOLDER}/etc/letsencrypt/live/{domain}/rds.pfx"
     }
 
     return tuple(PATH_MAP[path] for path in requested_paths if path in PATH_MAP)
@@ -146,7 +147,7 @@ def create_final_certificate_zip() -> str:
             cert_paths = certificate_paths(domain, [
                 "fullChain_path", "caChain_path", "cert_path", "key_path",
                 "vsphereSSL_path", "hycu_path", "vamax_path", "paloalto_path",
-                "rootChain_path"
+                "rootChain_path", "rds_path"
             ])
 
             # Copy all certificate files to the domain directory
@@ -214,6 +215,23 @@ def concat_certificates_paloalto(key_path, fullChain_path, paloalto_path):
 
     except ValueError:
         logger.error(f"Can't concatenate the files to your specified location. The provided paths were:\n{key_path},\n{fullChain_path},\n{paloalto_path}")
+        raise
+
+### PFX/PKCS#12 bundle generation for providers (e.g. Windows RDS) that require a single password protected .pfx file containing key + certificate + chain. ###
+
+def create_pfx_bundle(key_path, cert_path, caChain_path, rds_path, passphrase):
+    try:
+        # Package the private key, the leaf certificate and the CA chain into a single password protected PKCS#12 file.
+        os.system(f"openssl pkcs12 -export -inkey {key_path} -in {cert_path} -certfile {caChain_path} -out {rds_path} -passout pass:{passphrase}")
+
+        if os.path.exists(rds_path):
+            logger.debug(f"PFX bundle was created at {rds_path}")
+        else:
+            logger.error(f"PFX bundle was not created at {rds_path}")
+            raise
+
+    except ValueError:
+        logger.error(f"Can't create the PFX bundle at your specified location. The provided paths were:\n{key_path},\n{cert_path},\n{caChain_path},\n{rds_path}")
         raise
 
 

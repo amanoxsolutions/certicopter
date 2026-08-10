@@ -2,6 +2,7 @@
 import logging
 import logging.config
 import os
+import socket
 from pathlib import Path
 from typing import Optional, Dict, Any, List, Type
 
@@ -17,6 +18,7 @@ from hycu_executor import HYCUCertificateManager
 from paloalto_executor import PaloAltoCertificateManager
 from vamax_executor import VAMaxCertificateManager
 from vsphere_executor import VSphereCertificateManager
+from rds_executor import RDSCertificateManager
 from config_manager import (
     load_configuration_file,
     get_provider_instances,
@@ -115,15 +117,29 @@ def renew_instance_certificate(
             logger.error(f"Failed to process instance: {str(e)}")
             continue
 
+# TCP port used as a reachability fallback when ICMP is blocked (e.g. WinRM on Windows RDS servers)
+WINRM_PORT = 5985
+
 def check_instance_connection(domain: str) -> bool:
 
     # Test connection to an instance by pinging its domain.
     try:
         response_time = ping(domain)
         if response_time is False:
-            logger.warning(f"Ping to {domain} failed. This might be normal if ICMP is blocked.")
-            return False
+            logger.warning(f"Ping to {domain} failed. This might be normal if ICMP is blocked. Trying TCP fallback on port {WINRM_PORT}.")
+            return check_tcp_connection(domain, WINRM_PORT)
         return True
     except Exception as e:
         logger.error(f"Unexpected error while checking connection to {domain}: {str(e)}")
+        return check_tcp_connection(domain, WINRM_PORT)
+
+def check_tcp_connection(domain: str, port: int) -> bool:
+
+    # Some systems block ICMP but are still reachable over a management port (e.g. WinRM/5985).
+    try:
+        with socket.create_connection((domain, port), timeout=5):
+            logger.debug(f"TCP connection to {domain}:{port} succeeded")
+            return True
+    except Exception as e:
+        logger.warning(f"TCP connection to {domain}:{port} failed: {str(e)}")
         return False

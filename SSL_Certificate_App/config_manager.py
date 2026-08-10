@@ -25,7 +25,8 @@ CERTIFICATE_MANAGER_MAP = {
     "hycu": "HYCUCertificateManager",
     "paloalto": "PaloAltoCertificateManager",
     "vamax": "VAMaxCertificateManager",
-    "vsphere": "VSphereCertificateManager"
+    "vsphere": "VSphereCertificateManager",
+    "rds": "RDSCertificateManager"
 }
 
 # DNS Plugin Mapping
