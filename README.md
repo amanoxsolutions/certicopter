@@ -73,6 +73,7 @@ By supporting multiple systems, it simplifies certificate management for develop
 * [![PaloAlto][PaloAlto]][PaloAlto-url]
 * [![Loadbalancer][Loadbalancer]][Loadbalancer-url]
 * [![vSphere][vSphere]][vSphere-url]
+* [![Windows RDS][WindowsRDS]][WindowsRDS-url]
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -92,6 +93,8 @@ Follow these steps to get the tool up and running:
 2. **System Access**
    - Access to target systems
    - API tokens or credentials for authentication
+   - Windows RDS: a **domain** account with RDS deployment management rights (for `Set-RDCertificate` over WinRM)
+   - Rubrik Security Cloud (`*_rsc` providers): an RSC **service account** (`RSC_*` credentials)
 
 > ⚠️ **Important:** Certicopter does not provide built-in interfaces for resolving or securing credentials. All sensitive information - such as passwords, usernames, domain names, API tokens, and similar - is expected to be supplied via environment variables. The mechanism responsible for storing and providing these environment variables must be maintained by the user.
 
@@ -100,7 +103,7 @@ Follow these steps to get the tool up and running:
 3. **Network Requirements**
    - HTTPS/HTTP access to target systems
    - DNS resolution for target domains
-   - Port access (varies by system and you configurations, typically 80, 443, 8443, 9440, 9443)
+   - Port access (varies by system and your configuration, typically 80, 443, 8443, 9440, 9443; Windows RDS uses WinRM 5985)
 
 ### Setup
 
@@ -152,6 +155,8 @@ Follow these steps to get the tool up and running:
    docker compose up --build
    ```
 
+> 📌 Set `CERTICOPTER_TEST_CERT=true` to issue certificates against the Let's Encrypt **staging** environment (untrusted, no rate limits) while testing your setup.
+
 ### Recurring Renewal
 
 To ensure your SSL certificates are automatically renewed before they expire, you should set up a recurring task (we suggest performing this in a monthly fashion). Here are the recommended approaches as examples:
@@ -192,9 +197,9 @@ The application uses a JSON-based configuration file (`config.json`) with the fo
     "hosting_provider": "example_provider",
     "notification_email": "example.email@example.com",
     "save_certificates": "y"
-  }
+  },
   "providers": {
-    "nutanix|paloalto|vsphere|rubrik|hycu|vamax": {
+    "nutanix|paloalto|vsphere|hycu|vamax|rds|rubrik_rsc|nutanix_rsc": {
       "instances": [
         {
           "domain_env_var": "PROVIDER_INSTANCE_1_DOMAIN",
@@ -211,6 +216,10 @@ The application uses a JSON-based configuration file (`config.json`) with the fo
   }  
 }
 ```
+
+> 📌 The exact `*_env_var` keys depend on the provider — e.g. `paloalto` uses `api_token`/`username`/`password`/`passphrase`, `rds` uses `connection_broker`/`username`/`password`/`pfx_passphrase`, and `rubrik_rsc` uses `cluster_name`. The guided setup writes the correct keys per provider into `env_template.env`.
+>
+> The `rubrik_rsc` and `nutanix_rsc` providers additionally require the **global** Rubrik Security Cloud credentials `RSC_CLIENT_ID`, `RSC_CLIENT_SECRET`, `RSC_ACCESS_TOKEN_URI`, `RSC_GRAPHQL_URL` (read directly from the environment, not per instance).
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -239,7 +248,7 @@ Additional documentation is available in the code comments and docstrings. The m
 - [x] Basic error handling and logging
 - [ ] Basic testing coverage
 - [ ] CI/CD pipeline
-- [ ] Additional system integrations
+- [x] Additional system integrations (Windows RDS, Rubrik Security Cloud)
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -307,3 +316,6 @@ This project is licensed under the Apache License 2.0. See the LICENSE file for 
 
 [vSphere]: https://img.shields.io/static/v1?label=&message=vSphere&color=0078D4&logo=vmware&logoColor=FFFFFF&style=for-the-badge
 [vSphere-url]: https://www.vmware.com/products/cloud-infrastructure/vsphere
+
+[WindowsRDS]: https://img.shields.io/static/v1?label=&message=Windows%20RDS&color=0078D4&logo=windows&logoColor=FFFFFF&style=for-the-badge
+[WindowsRDS-url]: https://learn.microsoft.com/windows-server/remote/remote-desktop-services/welcome-to-rds
