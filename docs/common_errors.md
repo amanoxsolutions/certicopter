@@ -76,3 +76,10 @@ See `docs/rsc_providers.md` for the full guide.
 - **Problem**: RSC calls fail with authentication errors.
   - **Cause**: missing/incorrect global `RSC_*` env vars.
   - **Solution**: fill `RSC_CLIENT_ID` / `RSC_CLIENT_SECRET` / `RSC_ACCESS_TOKEN_URI` / `RSC_GRAPHQL_URL` from the RSC service account JSON.
+
+## VAMax loadbalancer — old-certificate cleanup
+- **Problem**: Old certificates are never deleted (and/or the run seemed to loop).
+  - **Common Causes**:
+    - Wrong `get_ssl.php` path returning HTTP 404 (the enumeration endpoint is `/lbadmin/config/ajax/get_ssl.php`).
+    - The confirm step needs a token `t` (parsed from the `action=remove` response; falls back to a timestamp).
+  - **Solution**: fixed in `vamax_executor.py` — enumeration terminates robustly (no infinite loop), and all Certicopter-created old certs (name pattern `domain_DD-MM-YYYY_HH-MM-SS`, excluding the just-installed one) are batch-deleted. Manually uploaded / service certificates are never touched.
