@@ -22,10 +22,12 @@ def create_instance_certificate(domain, key_type):
     logger.debug(f"Notification email for certificate generation is: {config_manager.notification_email}")
     logger.debug(f"DNS plugin for certificate generation is: {config_manager.dns_plugin}")
 
-    # Executing a shell command using the certbot library for generating the Let's Encrypt SSL certificate for a specific domain. 
-    # Include the --test-cert flag if you want to test certificate generation.
+    # Optional Let's Encrypt staging mode ("--test-cert") via env var CERTICOPTER_TEST_CERT, for safe testing without hitting rate limits.
+    test_cert_flag = "--test-cert " if os.getenv("CERTICOPTER_TEST_CERT", "").lower() in ("1", "true", "yes") else ""
+
+    # Executing a shell command using the certbot library for generating the Let's Encrypt SSL certificate for a specific domain.
     try:
-        os.system(f"certbot certonly --config-dir {config_manager.DEFAULT_CERTIFICATE_FOLDER}/etc/letsencrypt --work-dir {config_manager.DEFAULT_CERTIFICATE_FOLDER}/var/lib/letsencrypt --logs-dir {config_manager.DEFAULT_CERTIFICATE_FOLDER}/var/log/letsencrypt --{config_manager.dns_plugin} -d {domain} -n --agree-tos --key-type {key_type} -m {config_manager.notification_email}")
+        os.system(f"certbot certonly {test_cert_flag}--config-dir {config_manager.DEFAULT_CERTIFICATE_FOLDER}/etc/letsencrypt --work-dir {config_manager.DEFAULT_CERTIFICATE_FOLDER}/var/lib/letsencrypt --logs-dir {config_manager.DEFAULT_CERTIFICATE_FOLDER}/var/log/letsencrypt --{config_manager.dns_plugin} -d {domain} -n --agree-tos --key-type {key_type} -m {config_manager.notification_email}")
 
         if os.path.exists(f"{config_manager.DEFAULT_CERTIFICATE_FOLDER}/etc/letsencrypt/live/{domain}"):
             logger.info(f"Certificate for {domain} was issued successfully")
