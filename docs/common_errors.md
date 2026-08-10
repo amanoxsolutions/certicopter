@@ -44,3 +44,42 @@
 - **Solutions**:
   - Test script in different environments
   - Maybe adapt quotes from `" "` to `' '` or without any quotes (depending on how the environment variables get resolved)
+
+## Windows RDS (`rds` provider)
+See `docs/rds_provider.md` for the full guide. Most common failures:
+
+- **Problem**: `The RD Connection Broker server is not available.`
+  - **Cause**: the WinRM double-hop — `Set-RDCertificate` cannot delegate credentials to its second hop.
+  - **Solution**: use CredSSP (the `rds` executor does, just-in-time) **and** a **domain** account. Plain NTLM or a local admin account triggers this.
+- **Problem**: `A Remote Desktop Services deployment does not exist on <fqdn>.`
+  - **Cause**: connected as a **local** account (not recognized by the deployment), or the wrong `-ConnectionBroker` FQDN.
+  - **Solution**: use a domain account and the exact broker FQDN (`[System.Net.Dns]::GetHostByName($env:computerName).HostName` on the broker).
+- **Problem**: The renewal fails but the log only shows the generic `renew_system_certificates` error, no detail.
+  - **Cause**: the executor's logger was not registered in `logging.ini` and got silenced by `fileConfig`.
+  - **Solution**: add the logger to `logging.ini` (`[loggers] keys=…` + a `[logger_<name>]` section).
+- **Problem**: Certicopter is skipped with a ping/ICMP warning.
+  - **Cause**: ICMP blocked to the RDS server.
+  - **Solution**: `check_instance_connection` already falls back to a TCP check on 5985 — ensure that port is reachable from the Certicopter host.
+
+## Rubrik Security Cloud (`rubrik_rsc` / `nutanix_rsc`)
+See `docs/rsc_providers.md` for the full guide.
+
+- **Problem**: `INVALID_ARGUMENT: fid <x> ... CertificatePayload.CertificateId ... does not exist`
+  - **Cause**: wrong identifier passed to `setWebSignedCertificate`.
+  - **Solution**: use the cluster-scoped `cdmCertUuid` from the `addGlobalCertificate` response (`clusters[].cdmCertUuid`) — not the numeric `certificateId` nor the global `certificateFid`.
+- **Problem**: `Rubrik cluster '<name>' not found via ClusterListQuery`
+  - **Cause**: `RUBRIK_RSC_SYSTEM_n_CLUSTER_NAME` doesn't match the RSC display name.
+  - **Solution**: use the exact cluster name shown in RSC (Cluster Settings / cluster list).
+- **Problem**: `No certificate found on disk for Prism Central <domain>` (`nutanix_rsc`)
+  - **Cause**: the Prism Central domain isn't configured as a `nutanix` instance, so no certificate was issued before the Rubrik push.
+  - **Solution**: configure the same domain under `nutanix` (issues + installs) as well as `nutanix_rsc` (pushes).
+- **Problem**: RSC calls fail with authentication errors.
+  - **Cause**: missing/incorrect global `RSC_*` env vars.
+  - **Solution**: fill `RSC_CLIENT_ID` / `RSC_CLIENT_SECRET` / `RSC_ACCESS_TOKEN_URI` / `RSC_GRAPHQL_URL` from the RSC service account JSON.
+
+## VAMax loadbalancer — old-certificate cleanup
+- **Problem**: Old certificates are never deleted (and/or the run seemed to loop).
+  - **Common Causes**:
+    - Wrong `get_ssl.php` path returning HTTP 404 (the enumeration endpoint is `/lbadmin/config/ajax/get_ssl.php`).
+    - The confirm step needs a token `t` (parsed from the `action=remove` response; falls back to a timestamp).
+  - **Solution**: fixed in `vamax_executor.py` — enumeration terminates robustly (no infinite loop), and all Certicopter-created old certs (name pattern `domain_DD-MM-YYYY_HH-MM-SS`, excluding the just-installed one) are batch-deleted. Manually uploaded / service certificates are never touched.

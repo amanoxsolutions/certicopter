@@ -43,6 +43,18 @@ https://{domain}/api
 
 ### Endpoints
 
+0. **Generate API Key** (optional — only when no API token was provided)
+   - **URL**: `/api`
+   - **Method**: GET
+   - **Parameters**:
+     - `type`: keygen
+     - `user`: username
+     - `password`: password
+   - **Response**: `<response status="success"><result><key>{api_token}</key></result></response>`
+   - **Purpose**: Derives the PAN-OS API key from username + password. Idempotent — the same
+     credentials (and unchanged device master key) always return the same key, so Certicopter can
+     call it on every run when `API_TOKEN` is empty. See `paloalto_executor.generate_new_api_key`.
+
 1. **Get Certificate Information**
    - **URL**: `/api`
    - **Method**: GET
@@ -66,17 +78,32 @@ https://{domain}/api
    - **Files**: Certificate file
    - **Purpose**: Imports a new SSL certificate
 
-3. **Update Certificate**
+3. **Discover profile references** (find which profiles use the old certificate)
+   - **URL**: `/api`
+   - **Method**: GET
+   - **Parameters**:
+     - `key`: API token
+     - `type`: config
+     - `action`: get
+     - `xpath`: `/config/shared/ssl-tls-service-profile` and `/config/devices/entry[@name='localhost.localdomain']/vsys`
+   - **Purpose**: The profile name/location is **not** hardcoded. Certicopter reads the shared and
+     per-vsys `ssl-tls-service-profile` trees and finds every profile whose `<certificate>` equals the
+     old certificate. See `paloalto_executor.find_domain_profile_references`.
+
+4. **Update Certificate** (repoint each discovered profile)
    - **URL**: `/api`
    - **Method**: POST
    - **Parameters**:
      - `key`: API token
      - `type`: config
      - `action`: set
-     - `xpath`: /config/shared/ssl-tls-service-profile/entry[@name='letsencrypt']
-   - **Purpose**: Updates the SSL/TLS service profile with new certificate
+     - `xpath`: the discovered profile entry, e.g. `/config/shared/ssl-tls-service-profile/entry[@name='{profile}']` (or the vsys-scoped equivalent)
+     - `element`: `<certificate>{new_certificate_name}</certificate>`
+   - **Purpose**: Activates the new certificate on the profile(s) that used the old one. Doing this
+     **before** the delete also removes the reference that would otherwise cause the delete to fail
+     with `code="10"` (`cannot be deleted because of references`).
 
-4. **Delete Certificate**
+5. **Delete Certificate**
    - **URL**: `/api`
    - **Method**: POST
    - **Parameters**:
@@ -84,9 +111,9 @@ https://{domain}/api
      - `type`: config
      - `action`: delete
      - `xpath`: /config/shared/certificate/entry[@name='{certificate_name}']
-   - **Purpose**: Deletes an old certificate
+   - **Purpose**: Deletes an old certificate (only succeeds once no profile references it)
 
-5. **Commit Changes**
+6. **Commit Changes**
    - **URL**: `/api`
    - **Method**: GET
    - **Parameters**:

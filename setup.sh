@@ -6,7 +6,7 @@
 readonly ENV_TEMPLATE_FILE="env_template.env"
 readonly CONFIG_FILE="SSL_Certificate_App/config.json"
 readonly HOSTING_PROVIDERS=("AWS (Route 53)" "DigitalOcean" "Cloudflare" "DNSimple" "DNS Made Easy" "Gehirn" "Google Cloud" "Linode" "LuadDNS" "IBM NS1" "OVH" "Sakura Cloud")
-readonly PROVIDERS=("nutanix" "rubrik" "hycu" "paloalto" "vsphere" "vamax")
+readonly PROVIDERS=("nutanix" "nutanix_rsc" "hycu" "paloalto" "vsphere" "vamax" "rds" "rubrik_rsc")
 
 # =============================================
 # Functions
@@ -218,20 +218,33 @@ $(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_PASSWORD="
 EOF
             ;;
         "paloalto")
+            # Ask whether an API key already exists. Either way we template all fields; the answer only
+            # decides the guidance comment. At runtime Certicopter uses API_TOKEN if set, otherwise it
+            # generates the key from USERNAME/PASSWORD (see paloalto_executor.ensure_api_token).
+            local paloalto_key_hint
+            while true; do
+                read -p "Do you already have a PaloAlto API key for system #${system_num}? (y/n): " HAS_API_KEY
+                if [[ "$HAS_API_KEY" == "y" ]]; then
+                    paloalto_key_hint="# You have an API key: fill API_TOKEN and leave USERNAME/PASSWORD empty. PASSPHRASE is always required (used to import the keypair)."
+                    break
+                elif [[ "$HAS_API_KEY" == "n" ]]; then
+                    paloalto_key_hint="# No API key yet: leave API_TOKEN empty and fill USERNAME/PASSWORD - Certicopter generates the key at runtime. PASSPHRASE is always required (used to import the keypair)."
+                    break
+                else
+                    echo "Invalid input. Please enter 'y' or 'n'."
+                    echo ""
+                fi
+            done
+
             cat >> "$ENV_TEMPLATE_FILE" <<EOF
 
 # $(echo "$provider" | tr '[:lower:]' '[:upper:]') - System ${system_num}
+${paloalto_key_hint}
 $(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_DOMAIN=""
 $(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_API_TOKEN=""
+$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_USERNAME=""
+$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_PASSWORD=""
 $(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_PASSPHRASE=""
-EOF
-            ;;
-        "rubrik")
-            cat >> "$ENV_TEMPLATE_FILE" <<EOF
-
-# $(echo "$provider" | tr '[:lower:]' '[:upper:]') - System ${system_num}
-$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_DOMAIN=""
-$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_API_TOKEN=""
 EOF
             ;;
         "hycu")
@@ -241,6 +254,35 @@ EOF
 $(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_DOMAIN=""
 $(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_API_TOKEN=""
 $(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_DNS_IP_ADDRESSES=""
+EOF
+            ;;
+        "rds")
+            cat >> "$ENV_TEMPLATE_FILE" <<EOF
+
+# $(echo "$provider" | tr '[:lower:]' '[:upper:]') - System ${system_num}
+$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_DOMAIN=""
+$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_CONNECTION_BROKER=""
+$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_USERNAME=""
+$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_PASSWORD=""
+$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_PFX_PASSPHRASE=""
+EOF
+            ;;
+        "rubrik_rsc")
+            cat >> "$ENV_TEMPLATE_FILE" <<EOF
+
+# RUBRIK_RSC - System ${system_num}
+RUBRIK_RSC_SYSTEM_${system_num}_DOMAIN=""
+RUBRIK_RSC_SYSTEM_${system_num}_CLUSTER_NAME=""
+EOF
+            ;;
+        "nutanix_rsc")
+            cat >> "$ENV_TEMPLATE_FILE" <<EOF
+
+# NUTANIX_RSC - System ${system_num} (Prism Central + Rubrik data source)
+# fid and the Prism-Element -> Rubrik-CDM mapping are resolved automatically from RSC.
+NUTANIX_RSC_SYSTEM_${system_num}_DOMAIN=""
+NUTANIX_RSC_SYSTEM_${system_num}_USERNAME=""
+NUTANIX_RSC_SYSTEM_${system_num}_PASSWORD=""
 EOF
             ;;
     esac
@@ -285,16 +327,30 @@ EOF
                 "paloalto")
                     echo "          \"domain_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_DOMAIN\"," >> "$CONFIG_FILE"
                     echo "          \"api_token_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_API_TOKEN\"," >> "$CONFIG_FILE"
+                    echo "          \"username_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_USERNAME\"," >> "$CONFIG_FILE"
+                    echo "          \"password_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_PASSWORD\"," >> "$CONFIG_FILE"
                     echo "          \"passphrase_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_PASSPHRASE\"" >> "$CONFIG_FILE"
-                    ;;
-                "rubrik")
-                    echo "          \"domain_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_DOMAIN\"," >> "$CONFIG_FILE"
-                    echo "          \"api_token_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_API_TOKEN\"" >> "$CONFIG_FILE"
                     ;;
                 "hycu")
                     echo "          \"domain_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_DOMAIN\"," >> "$CONFIG_FILE"
                     echo "          \"api_token_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_API_TOKEN\"," >> "$CONFIG_FILE"
                     echo "          \"dns_ip_addresses_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_DNS_IP_ADDRESSES\"" >> "$CONFIG_FILE"
+                    ;;
+                "rds")
+                    echo "          \"domain_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_DOMAIN\"," >> "$CONFIG_FILE"
+                    echo "          \"connection_broker_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_CONNECTION_BROKER\"," >> "$CONFIG_FILE"
+                    echo "          \"username_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_USERNAME\"," >> "$CONFIG_FILE"
+                    echo "          \"password_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_PASSWORD\"," >> "$CONFIG_FILE"
+                    echo "          \"pfx_passphrase_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_PFX_PASSPHRASE\"" >> "$CONFIG_FILE"
+                    ;;
+                "rubrik_rsc")
+                    echo "          \"domain_env_var\": \"RUBRIK_RSC_SYSTEM_${i}_DOMAIN\"," >> "$CONFIG_FILE"
+                    echo "          \"cluster_name_env_var\": \"RUBRIK_RSC_SYSTEM_${i}_CLUSTER_NAME\"" >> "$CONFIG_FILE"
+                    ;;
+                "nutanix_rsc")
+                    echo "          \"domain_env_var\": \"NUTANIX_RSC_SYSTEM_${i}_DOMAIN\"," >> "$CONFIG_FILE"
+                    echo "          \"username_env_var\": \"NUTANIX_RSC_SYSTEM_${i}_USERNAME\"," >> "$CONFIG_FILE"
+                    echo "          \"password_env_var\": \"NUTANIX_RSC_SYSTEM_${i}_PASSWORD\"" >> "$CONFIG_FILE"
                     ;;
             esac
             
@@ -312,6 +368,19 @@ EOF
     echo "    }" >> "$CONFIG_FILE"
     echo "  }" >> "$CONFIG_FILE"
     echo "}" >> "$CONFIG_FILE"
+}
+
+describe_provider() {
+    case "$1" in
+        "nutanix")     echo "Nutanix Prism (Element or Central): renews the cluster's own certificate and installs it on Prism." ;;
+        "hycu")        echo "HYCU: renews the appliance certificate via its REST API." ;;
+        "paloalto")    echo "Palo Alto Networks firewall: renews the certificate via the PAN-OS API." ;;
+        "vsphere")     echo "VMware vCenter (vSphere): renews the vCenter TLS certificate." ;;
+        "vamax")       echo "Loadbalancer.org VA Max: renews the appliance certificate." ;;
+        "rds")         echo "Windows Remote Desktop Services (RD Web Access + RD Gateway): issues and applies the certificate remotely over WinRM." ;;
+        "rubrik_rsc")  echo "Rubrik appliance web-server certificate via Rubrik Security Cloud (RSC). One instance = one Rubrik cluster. Needs the global RSC_* credentials." ;;
+        "nutanix_rsc") echo "Nutanix PRISM CENTRAL: renews + installs its certificate, THEN registers it on Rubrik (RSC) so backups keep trusting it. One instance = one Prism Central. Requires at least one 'nutanix' above and the global RSC_* credentials." ;;
+    esac
 }
 
 # =============================================
@@ -348,8 +417,25 @@ done
 
 # Configure providers
 print_section "Provider Configuration"
+echo "For each system type you'll be asked whether you use it and how many instances you have."
+echo "An 'instance' = one appliance/cluster of that type."
+echo "Providers ending in '_rsc' talk to Rubrik Security Cloud and use the global RSC_* credentials"
+echo "(placeholders are added to the env template automatically)."
+echo ""
 provider_instances=()
+nutanix_configured=false
 for PROVIDER in "${PROVIDERS[@]}"; do
+    # nutanix_rsc (Prism Central -> Rubrik) only makes sense if at least one Nutanix system exists.
+    if [[ "$PROVIDER" == "nutanix_rsc" && "$nutanix_configured" != true ]]; then
+        print_subsection "Provider: nutanix_rsc"
+        echo "Skipped: requires at least one 'nutanix' instance, and none was configured."
+        echo ""
+        continue
+    fi
+
+    print_subsection "Provider: $PROVIDER"
+    echo "$(describe_provider "$PROVIDER")"
+    echo ""
     while true; do
         read -p "Do you use $PROVIDER? (y/n): " USE_PROVIDER
         
@@ -359,6 +445,10 @@ for PROVIDER in "${PROVIDERS[@]}"; do
                 
                 if [[ "$NUM_SYSTEMS" =~ ^[1-9]+$ ]]; then
                     provider_instances+=("$PROVIDER:$NUM_SYSTEMS")
+                    # Remember that Nutanix exists, so nutanix_rsc can be offered afterwards
+                    if [[ "$PROVIDER" == "nutanix" ]]; then
+                        nutanix_configured=true
+                    fi
                     for ((i=1; i<=NUM_SYSTEMS; i++)); do
                         configure_provider_system "$PROVIDER" "$i"
                     done
@@ -377,6 +467,21 @@ for PROVIDER in "${PROVIDERS[@]}"; do
         fi
     done
 done
+
+# Append the global RSC credentials block once if any RSC provider was selected.
+# These are shared by all rubrik_rsc / nutanix_rsc instances and read directly from the environment.
+if printf '%s\n' "${provider_instances[@]}" | grep -qE '^(rubrik_rsc|nutanix_rsc):'; then
+    cat >> "$ENV_TEMPLATE_FILE" <<EOF
+
+# Rubrik Security Cloud (RSC) - GLOBAL credentials (shared by all rubrik_rsc / nutanix_rsc instances)
+# Values come from the RSC service account JSON. RSC_GRAPHQL_URL = https://<tenant>.my.rubrik.com/api/graphql
+RSC_CLIENT_ID=""
+RSC_CLIENT_SECRET=""
+RSC_ACCESS_TOKEN_URI=""
+RSC_GRAPHQL_URL=""
+EOF
+    print_subsection "Added global RSC credential placeholders to $ENV_TEMPLATE_FILE - fill them from your RSC service account JSON."
+fi
 
 # Create config_test.json
 create_config_json "${HOSTING_PROVIDERS[$HOSTING_PROVIDER_CHOICE-1]}" "$GLOBAL_NOTIFICATION_EMAIL" "$GLOBAL_SAVE_CERTIFICATES" "${provider_instances[@]}"
