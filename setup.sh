@@ -218,11 +218,32 @@ $(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_PASSWORD="
 EOF
             ;;
         "paloalto")
+            # Ask whether an API key already exists. Either way we template all fields; the answer only
+            # decides the guidance comment. At runtime Certicopter uses API_TOKEN if set, otherwise it
+            # generates the key from USERNAME/PASSWORD (see paloalto_executor.ensure_api_token).
+            local paloalto_key_hint
+            while true; do
+                read -p "Do you already have a PaloAlto API key for system #${system_num}? (y/n): " HAS_API_KEY
+                if [[ "$HAS_API_KEY" == "y" ]]; then
+                    paloalto_key_hint="# You have an API key: fill API_TOKEN and leave USERNAME/PASSWORD empty. PASSPHRASE is always required (used to import the keypair)."
+                    break
+                elif [[ "$HAS_API_KEY" == "n" ]]; then
+                    paloalto_key_hint="# No API key yet: leave API_TOKEN empty and fill USERNAME/PASSWORD - Certicopter generates the key at runtime. PASSPHRASE is always required (used to import the keypair)."
+                    break
+                else
+                    echo "Invalid input. Please enter 'y' or 'n'."
+                    echo ""
+                fi
+            done
+
             cat >> "$ENV_TEMPLATE_FILE" <<EOF
 
 # $(echo "$provider" | tr '[:lower:]' '[:upper:]') - System ${system_num}
+${paloalto_key_hint}
 $(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_DOMAIN=""
 $(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_API_TOKEN=""
+$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_USERNAME=""
+$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_PASSWORD=""
 $(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_PASSPHRASE=""
 EOF
             ;;
@@ -285,6 +306,8 @@ EOF
                 "paloalto")
                     echo "          \"domain_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_DOMAIN\"," >> "$CONFIG_FILE"
                     echo "          \"api_token_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_API_TOKEN\"," >> "$CONFIG_FILE"
+                    echo "          \"username_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_USERNAME\"," >> "$CONFIG_FILE"
+                    echo "          \"password_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_PASSWORD\"," >> "$CONFIG_FILE"
                     echo "          \"passphrase_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_PASSPHRASE\"" >> "$CONFIG_FILE"
                     ;;
                 "rubrik")
