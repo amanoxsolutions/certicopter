@@ -208,7 +208,7 @@ configure_provider_system() {
     print_subsection "Configuring system #$system_num for provider: $provider"
     
     case "$provider" in
-        "nutanix"|"vsphere"|"vamax")
+        "vsphere"|"vamax")
             cat >> "$ENV_TEMPLATE_FILE" <<EOF
 
 # $(echo "$provider" | tr '[:lower:]' '[:upper:]') - System ${system_num}
@@ -217,34 +217,31 @@ $(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_USERNAME="
 $(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_PASSWORD=""
 EOF
             ;;
-        "paloalto")
-            # Ask whether an API key already exists. Either way we template all fields; the answer only
-            # decides the guidance comment. At runtime Certicopter uses API_TOKEN if set, otherwise it
-            # generates the key from USERNAME/PASSWORD (see paloalto_executor.ensure_api_token).
-            local paloalto_key_hint
-            while true; do
-                read -p "Do you already have a PaloAlto API key for system #${system_num}? (y/n): " HAS_API_KEY
-                if [[ "$HAS_API_KEY" == "y" ]]; then
-                    paloalto_key_hint="# You have an API key: fill API_TOKEN and leave USERNAME/PASSWORD empty. PASSPHRASE is always required (used to import the keypair)."
-                    break
-                elif [[ "$HAS_API_KEY" == "n" ]]; then
-                    paloalto_key_hint="# No API key yet: leave API_TOKEN empty and fill USERNAME/PASSWORD - Certicopter generates the key at runtime. PASSPHRASE is always required (used to import the keypair)."
-                    break
-                else
-                    echo "Invalid input. Please enter 'y' or 'n'."
-                    echo ""
-                fi
-            done
-
+        "nutanix")
             cat >> "$ENV_TEMPLATE_FILE" <<EOF
 
-# $(echo "$provider" | tr '[:lower:]' '[:upper:]') - System ${system_num}
-${paloalto_key_hint}
-$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_DOMAIN=""
-$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_API_TOKEN=""
-$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_USERNAME=""
-$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_PASSWORD=""
-$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${system_num}_PASSPHRASE=""
+# NUTANIX - System ${system_num}
+# DOMAIN: FQDN the certificate is for (may be a managed Prism Element).
+# PRISM_CENTRAL: Prism Central to call; leave empty if the certificate is for Prism Central itself.
+# API_KEY: IAM service-account key. CLUSTER_EXT_ID: optional, matched by name when left empty.
+# Service account, roles, versions and limits: docs/nutanix_provider.md
+NUTANIX_SYSTEM_${system_num}_DOMAIN=""
+NUTANIX_SYSTEM_${system_num}_PRISM_CENTRAL=""
+NUTANIX_SYSTEM_${system_num}_API_KEY=""
+NUTANIX_SYSTEM_${system_num}_CLUSTER_EXT_ID=""
+EOF
+            ;;
+        "paloalto")
+            cat >> "$ENV_TEMPLATE_FILE" <<EOF
+
+# PALOALTO - System ${system_num}
+# API_TOKEN: PAN-OS API key. Certicopter never generates one - see docs/paloalto_provider.md.
+# USERNAME: the admin the key belongs to; scopes the commit. Empty = the full candidate config is committed.
+# PASSPHRASE: required - PAN-OS needs it to import the keypair.
+PALOALTO_SYSTEM_${system_num}_DOMAIN=""
+PALOALTO_SYSTEM_${system_num}_API_TOKEN=""
+PALOALTO_SYSTEM_${system_num}_USERNAME=""
+PALOALTO_SYSTEM_${system_num}_PASSPHRASE=""
 EOF
             ;;
         "hycu")
@@ -319,16 +316,21 @@ EOF
             echo "        {" >> "$CONFIG_FILE"
             
             case "$provider" in
-                "nutanix"|"vsphere"|"vamax")
+                "vsphere"|"vamax")
                     echo "          \"domain_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_DOMAIN\"," >> "$CONFIG_FILE"
                     echo "          \"username_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_USERNAME\"," >> "$CONFIG_FILE"
                     echo "          \"password_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_PASSWORD\"" >> "$CONFIG_FILE"
+                    ;;
+                "nutanix")
+                    echo "          \"domain_env_var\": \"NUTANIX_SYSTEM_${i}_DOMAIN\"," >> "$CONFIG_FILE"
+                    echo "          \"prism_central_env_var\": \"NUTANIX_SYSTEM_${i}_PRISM_CENTRAL\"," >> "$CONFIG_FILE"
+                    echo "          \"api_key_env_var\": \"NUTANIX_SYSTEM_${i}_API_KEY\"," >> "$CONFIG_FILE"
+                    echo "          \"cluster_ext_id_env_var\": \"NUTANIX_SYSTEM_${i}_CLUSTER_EXT_ID\"" >> "$CONFIG_FILE"
                     ;;
                 "paloalto")
                     echo "          \"domain_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_DOMAIN\"," >> "$CONFIG_FILE"
                     echo "          \"api_token_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_API_TOKEN\"," >> "$CONFIG_FILE"
                     echo "          \"username_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_USERNAME\"," >> "$CONFIG_FILE"
-                    echo "          \"password_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_PASSWORD\"," >> "$CONFIG_FILE"
                     echo "          \"passphrase_env_var\": \"$(echo "$provider" | tr '[:lower:]' '[:upper:]')_SYSTEM_${i}_PASSPHRASE\"" >> "$CONFIG_FILE"
                     ;;
                 "hycu")
@@ -372,14 +374,14 @@ EOF
 
 describe_provider() {
     case "$1" in
-        "nutanix")     echo "Nutanix Prism (Element or Central): renews the cluster's own certificate and installs it on Prism." ;;
+        "nutanix")     echo "Nutanix Prism (Element or Central), via the v4 API. Needs an IAM API key and PC 2025.2 / PE 7.3." ;;
         "hycu")        echo "HYCU: renews the appliance certificate via its REST API." ;;
-        "paloalto")    echo "Palo Alto Networks firewall: renews the certificate via the PAN-OS API." ;;
+        "paloalto")    echo "Palo Alto Networks firewall, via the PAN-OS API. Needs an API key." ;;
         "vsphere")     echo "VMware vCenter (vSphere): renews the vCenter TLS certificate." ;;
         "vamax")       echo "Loadbalancer.org VA Max: renews the appliance certificate." ;;
-        "rds")         echo "Windows Remote Desktop Services (RD Web Access + RD Gateway): issues and applies the certificate remotely over WinRM." ;;
-        "rubrik_rsc")  echo "Rubrik appliance web-server certificate via Rubrik Security Cloud (RSC). One instance = one Rubrik cluster. Needs the global RSC_* credentials." ;;
-        "nutanix_rsc") echo "Nutanix PRISM CENTRAL: renews + installs its certificate, THEN registers it on Rubrik (RSC) so backups keep trusting it. One instance = one Prism Central. Requires at least one 'nutanix' above and the global RSC_* credentials." ;;
+        "rds")         echo "Windows Remote Desktop Services (Web Access + Gateway), applied remotely over WinRM." ;;
+        "rubrik_rsc")  echo "Rubrik appliance, via Rubrik Security Cloud. One instance = one cluster; needs the global RSC_* credentials." ;;
+        "nutanix_rsc") echo "Registers a Prism Central certificate on Rubrik (RSC) so backups keep trusting it. Requires a nutanix instance and the global RSC_* credentials." ;;
     esac
 }
 
