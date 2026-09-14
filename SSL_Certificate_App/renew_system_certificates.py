@@ -103,14 +103,20 @@ def renew_instance_certificate(
                 continue
                 
             logger.info(f"Domain for the instance is: {domain}")
-            
-            # Check connection
-            if not check_instance_connection(domain):
-                logger.error(f"Instance was skipped: Could not establish connection to {domain}")
-                continue
-                
-            # Initialize and execute certificate renewal
+
+            # Built first so it can name the host that actually has to be reachable - for Nutanix v4
+            # that is Prism Central, not the domain the certificate is for.
             certificate_manager = certificate_manager_class(**instance_config)
+            connection_host = getattr(certificate_manager, "connection_host", domain)
+
+            # CERTICOPTER_SKIP_CONNECTION_CHECK validates issuance alone; the push still fails.
+            if os.getenv("CERTICOPTER_SKIP_CONNECTION_CHECK", "").lower() in ("1", "true", "yes"):
+                logger.warning(f"CERTICOPTER_SKIP_CONNECTION_CHECK is set - not testing reachability of {connection_host}")
+            elif not check_instance_connection(connection_host):
+                logger.error(f"Instance was skipped: Could not establish connection to {connection_host}")
+                continue
+
+            # Execute certificate renewal
             logger.info(f"Executing SSL certificate renewal for {domain}")
             certificate_manager.execute_certificate_renewal()
 
