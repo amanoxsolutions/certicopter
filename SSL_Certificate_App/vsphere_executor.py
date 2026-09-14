@@ -27,6 +27,9 @@ class VSphereCertificateManager(CertificateManager):
         self.domain = domain
         self.username = username
         self.password = password
+        # Verify the target's TLS certificate unless this provider is listed in
+        # CERTICOPTER_INSECURE_BOOTSTRAP (see certbot_utils.tls_verify).
+        self.tls_verify = tls_verify("vsphere")
         self.auth = base64.b64encode(f"{self.username}:{self.password}".encode()).decode()
         self.secure_url = f"https://{self.domain}"
         logger.debug(f"Connection url: {self.secure_url}")
@@ -77,7 +80,7 @@ class VSphereCertificateManager(CertificateManager):
     
     def get_vmware_session_id(self):
         try:
-            get_session_id_response = requests.post(url=self.session_url, headers=self.headers_get, verify=False)
+            get_session_id_response = requests.post(url=self.session_url, headers=self.headers_get, verify=self.tls_verify)
 
             if get_session_id_response.status_code == 201:
                 # Strip any leading or trailing single ('') or double ("") quotes from the session ID
@@ -101,7 +104,7 @@ class VSphereCertificateManager(CertificateManager):
             "root_cert": root_file,
         }
 
-        post_certificate_response = requests.put(url=self.post_url, json=files, headers=headers_post, verify=False)
+        post_certificate_response = requests.put(url=self.post_url, json=files, headers=headers_post, verify=self.tls_verify)
 
         if post_certificate_response.status_code != 204:
             logger.error(f"Couldn't post the certificate to {self.domain}. API response:\n{post_certificate_response.text}")

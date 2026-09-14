@@ -28,6 +28,9 @@ class HYCUCertificateManager(CertificateManager):
         self.domain = domain
         self.dns_ip_addresses = str(dns_ip_addresses)
         self.api_token = api_token
+        # Verify the target's TLS certificate unless this provider is listed in
+        # CERTICOPTER_INSECURE_BOOTSTRAP (see certbot_utils.tls_verify).
+        self.tls_verify = tls_verify("hycu")
         self.secure_url = f"https://{self.domain}:8443"
         logger.debug(f"Connection url: {self.secure_url}")
         self.url_certificate = f"{self.secure_url}/rest/v1.0/certificate"
@@ -95,7 +98,7 @@ class HYCUCertificateManager(CertificateManager):
             "certificate": hycu_file
         }
 
-        post_certificate_response = requests.post(url=self.url_certificate, json=payload, headers=self.headers_api, verify=False)
+        post_certificate_response = requests.post(url=self.url_certificate, json=payload, headers=self.headers_api, verify=self.tls_verify)
 
         if post_certificate_response.status_code != 201:
             logger.error(f"Couldn't post the certificate to {self.domain}. API response:\n{post_certificate_response}")
@@ -104,7 +107,7 @@ class HYCUCertificateManager(CertificateManager):
         logger.debug(f"Posting certificate was successful")
 
     def extract_uuid(self):
-        network_overview_response = requests.get(url=self.url_network, headers=self.headers_api, verify=False)
+        network_overview_response = requests.get(url=self.url_network, headers=self.headers_api, verify=self.tls_verify)
 
         if network_overview_response.status_code != 200:
             logger.error(f"Couldn't get network overview:\n{network_overview_response}")
@@ -124,7 +127,7 @@ class HYCUCertificateManager(CertificateManager):
             raise
 
     def get_certificate_information(self):
-        information_about_certificates = requests.get(url=self.url_certificate, headers=self.headers_api, verify=False)
+        information_about_certificates = requests.get(url=self.url_certificate, headers=self.headers_api, verify=self.tls_verify)
 
         if information_about_certificates.status_code != 200:
             logger.error(f"Couldn't get network overview:\n{information_about_certificates}")
@@ -173,7 +176,7 @@ class HYCUCertificateManager(CertificateManager):
         exchange_url = f"{self.url_network}/{extracted_uuid}"
         logger.debug(f"Exchange url: {exchange_url}")
 
-        exchange_certificate_response = requests.patch(url=exchange_url, json=payload, headers=self.headers_api, verify=False)
+        exchange_certificate_response = requests.patch(url=exchange_url, json=payload, headers=self.headers_api, verify=self.tls_verify)
 
         if exchange_certificate_response.status_code != 202:
             logger.error(f"Couldn't get exchange certificate:\n{exchange_certificate_response}")
@@ -185,7 +188,7 @@ class HYCUCertificateManager(CertificateManager):
         deletion_url = f"{self.url_certificate}/{old_certificate_id}"
         logger.debug(f"Deletion url is: {deletion_url}")
 
-        delete_certificate_response = requests.delete(url=deletion_url, headers=self.headers_api, verify=False)
+        delete_certificate_response = requests.delete(url=deletion_url, headers=self.headers_api, verify=self.tls_verify)
 
         if delete_certificate_response.status_code != 200:
             logger.error(f"Couldn't delete the old certificate:\n{delete_certificate_response}")

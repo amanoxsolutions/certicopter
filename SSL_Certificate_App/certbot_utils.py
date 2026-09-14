@@ -17,6 +17,34 @@ logger = logging.getLogger("certbot_utils")
 # Global set to track domains that need certificates saved
 domains_to_save = set()
 
+# Providers already warned about running unverified, so the warning appears once per run per provider
+# instead of once per HTTP call.
+_insecure_bootstrap_warned = set()
+
+def tls_verify(provider):
+
+    # Verified by default: unverified, the peer is not authenticated, so anyone able to intercept the
+    # management network can impersonate the appliance and collect its credentials.
+    # CERTICOPTER_INSECURE_BOOTSTRAP takes a provider list for the cases where verification cannot
+    # work yet - see "Runtime switches" in the README.
+    insecure_providers = {
+        entry.strip().lower()
+        for entry in os.getenv("CERTICOPTER_INSECURE_BOOTSTRAP", "").split(",")
+        if entry.strip()
+    }
+
+    if provider.lower() in insecure_providers or "all" in insecure_providers:
+        if provider not in _insecure_bootstrap_warned:
+            _insecure_bootstrap_warned.add(provider)
+            logger.warning(
+                f"CERTICOPTER_INSECURE_BOOTSTRAP lists '{provider}' - TLS certificates of its systems are "
+                f"NOT verified. Credentials stay encrypted in transit but the peer is unauthenticated. "
+                f"Remove it from the list once the certificate is installed."
+            )
+        return False
+
+    return True
+
 def create_instance_certificate(domain, key_type):
     logger.debug(f"Key type for certificate generation is: {key_type}")
     logger.debug(f"Notification email for certificate generation is: {config_manager.notification_email}")

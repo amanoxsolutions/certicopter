@@ -30,6 +30,9 @@ class VAMaxCertificateManager(CertificateManager):
         self.domain = domain
         self.username = username
         self.password = password
+        # Verify the target's TLS certificate unless this provider is listed in
+        # CERTICOPTER_INSECURE_BOOTSTRAP (see certbot_utils.tls_verify).
+        self.tls_verify = tls_verify("vamax")
         self.secure_url = f"https://{self.domain}:9443"
         logger.debug(f"Connection url: {self.secure_url}")
         self.url_get = f"{self.secure_url}/lbadmin/config/ajax/get_ssl.php"
@@ -113,7 +116,7 @@ class VAMaxCertificateManager(CertificateManager):
             "ssl_upload_file": vamax_file
         }
 
-        post_certificate_response = requests.post(url=self.url_ssl_category, params=params, files=files, auth=HTTPBasicAuth(self.username, self.password), verify=False)
+        post_certificate_response = requests.post(url=self.url_ssl_category, params=params, files=files, auth=HTTPBasicAuth(self.username, self.password), verify=self.tls_verify)
 
         parsed_response = BeautifulSoup(post_certificate_response.text, "html.parser")
 
@@ -137,7 +140,7 @@ class VAMaxCertificateManager(CertificateManager):
              "go":"Update"
         }
 
-        exchange_certificate_response = requests.post(url=self.url_security_category, params=params, auth=HTTPBasicAuth(self.username, self.password), verify=False)
+        exchange_certificate_response = requests.post(url=self.url_security_category, params=params, auth=HTTPBasicAuth(self.username, self.password), verify=self.tls_verify)
         
         parsed_response = BeautifulSoup(exchange_certificate_response.text, "html.parser")
 
@@ -173,7 +176,7 @@ class VAMaxCertificateManager(CertificateManager):
             }
 
             # Get the certificate information of the certificate with the current iteration tag
-            certificate_response_text = requests.get(url=self.url_get, params=params, auth=HTTPBasicAuth(self.username, self.password), verify=False).text
+            certificate_response_text = requests.get(url=self.url_get, params=params, auth=HTTPBasicAuth(self.username, self.password), verify=self.tls_verify).text
 
             # Log the first response once so the actual response format can be inspected if needed
             if cert_idx == 0:
@@ -229,7 +232,7 @@ class VAMaxCertificateManager(CertificateManager):
         }
         remove_params.update(cert_name_params)
 
-        remove_response = requests.post(url=self.url_ssl_category, params=remove_params, auth=HTTPBasicAuth(self.username, self.password), verify=False)
+        remove_response = requests.post(url=self.url_ssl_category, params=remove_params, auth=HTTPBasicAuth(self.username, self.password), verify=self.tls_verify)
 
         # The confirm step needs a token 't' (a unix-timestamp-like value). Parse it from the remove
         # response if present, otherwise fall back to the current timestamp.
@@ -244,12 +247,12 @@ class VAMaxCertificateManager(CertificateManager):
         }
         confirm_params.update(cert_name_params)
 
-        requests.post(url=self.url_ssl_category, params=confirm_params, auth=HTTPBasicAuth(self.username, self.password), verify=False)
+        requests.post(url=self.url_ssl_category, params=confirm_params, auth=HTTPBasicAuth(self.username, self.password), verify=self.tls_verify)
         logger.info(f"Requested deletion of {len(certificates)} old certificate(s) for {self.domain}: {list(certificates.values())} (token {confirm_token})")
 
     ### Implement this function if you want to work with the VAMax API ###
     #def get_certificate_information(self):
-    #   response = requests.post(url=self.url_api, headers=self.headers_get, data=self.data, auth=HTTPBasicAuth(self.username, self.username), verify=False)
+    #   response = requests.post(url=self.url_api, headers=self.headers_get, data=self.data, auth=HTTPBasicAuth(self.username, self.username), verify=self.tls_verify)
     #   return json.loads(response.text)
 
 
