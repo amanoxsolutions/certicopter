@@ -102,6 +102,7 @@ Follow these steps to get the tool up and running:
 
 3. **Network Requirements**
    - HTTPS/HTTP access to target systems
+   - Certicopter **verifies the TLS certificate** of every target system. Before the first run a system usually serves an untrusted certificate - set `CERTICOPTER_INSECURE_BOOTSTRAP` for that provider until Certicopter has installed one (see *Runtime switches*)
    - DNS resolution for target domains
    - Port access (varies by system and your configuration, typically 80, 443, 8443, 9440, 9443; Windows RDS uses WinRM 5985)
 
@@ -139,8 +140,11 @@ Follow these steps to get the tool up and running:
 > 📌 If you do not have a dedicated infrastructure or system for securely storing and managing your credentials (and providing them as environment variables), you can create a `.env` file. Then, add the `'env_file'` tag to the `docker-compose.yml` file to use this method.
 
 5. Enable Hosting Provider Plugin
-    - Go to the `SSL_Certificate_App/requirements.txt` and activate the plugin depending on what hosting provider you have chosen
-    - To activate it, remove the `#` in front of your `certbot-dns-exampleprovider`
+    - Pass the Certbot DNS plugin for your hosting provider as a build argument, so `requirements.txt` stays generic:
+      ```sh
+      docker compose build --build-arg EXTRA_PIP_PACKAGES=certbot-dns-exampleprovider
+      ```
+    - Alternatively, uncomment the matching `certbot-dns-*` line in `SSL_Certificate_App/requirements.txt`. That works too, but writes an environment-specific value into a versioned file.
 
 ### Usage
 
@@ -156,6 +160,22 @@ Follow these steps to get the tool up and running:
    ```
 
 > 📌 Set `CERTICOPTER_TEST_CERT=true` to issue certificates against the Let's Encrypt **staging** environment (untrusted, no rate limits) while testing your setup.
+
+### Runtime switches
+
+Opt-in environment variables, all **off by default**. Any of `1`, `true` or `yes` enables them; pass them per run, for example:
+
+```sh
+docker compose run --rm -e CERTICOPTER_TEST_CERT=true certicopter python app_starter.py
+```
+
+| Variable | Values | Effect |
+|----------|--------|--------|
+| `CERTICOPTER_TEST_CERT` | `true` / unset | Issues against the Let's Encrypt **staging** environment. Untrusted certificates, no rate limits. Applies to every provider. |
+| `CERTICOPTER_INSECURE_BOOTSTRAP` | comma-separated provider list, or `all` | Skips TLS verification for the listed providers. For bootstrapping a system that does not serve a trusted certificate yet, and for recovering from a lapsed one. |
+| `CERTICOPTER_SKIP_CONNECTION_CHECK` | `true` / unset | Skips the reachability check. Lets you validate issuance (Certbot, DNS-01) from a host that cannot reach the target system - the push will still fail. |
+
+They are environment variables rather than `config.json` fields on purpose: a field would persist, and nothing in a scheduled run prompts anyone to set it back.
 
 ### Recurring Renewal
 
