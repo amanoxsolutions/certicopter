@@ -45,6 +45,43 @@
   - Test script in different environments
   - Maybe adapt quotes from `" "` to `' '` or without any quotes (depending on how the environment variables get resolved)
 
+## TLS verification
+- **Problem**: `SSLError` / `CERTIFICATE_VERIFY_FAILED` when contacting a target system.
+  - **Cause**: Certicopter verifies the target's certificate, and that system does not serve a
+    trusted one yet — typical before the first run, or after a certificate lapsed.
+  - **Solution**: set `CERTICOPTER_INSECURE_BOOTSTRAP=<provider>` for that run. Remove it once
+    Certicopter has installed a certificate.
+
+## Nutanix (`nutanix` provider)
+See `docs/nutanix_provider.md` for the full guide.
+
+- **Problem**: HTTP 404 on the SSL-certificate endpoints.
+  - **Cause**: Prism Central older than 2025.2 / Prism Element older than 7.3 — the v4 endpoints do
+    not exist there. It looks like a wrong path, but it is a version problem.
+- **Problem**: HTTP 401 with `AUTHENTICATION_REQUIRED` / `Intent Gateway Login Required`.
+  - **Cause**: the call reached a managed Prism Element, which does not know the IAM service account.
+  - **Solution**: set `PRISM_CENTRAL` for that instance — every v4 call has to go to Prism Central.
+- **Problem**: `Nutanix cluster UUID could not be resolved`.
+  - **Cause**: no cluster matched the domain, or several did.
+  - **Solution**: set `CLUSTER_EXT_ID` explicitly. The error lists every cluster it saw as
+    `name=uuid`, so the right one can be copied from the log.
+- **Problem**: HTTP 429.
+  - **Cause**: the documented rate limits (1 update, 5 reads per minute) are enforced server-side and
+    shared with other clients.
+
+## Palo Alto Networks (`paloalto` provider)
+See `docs/paloalto_provider.md` for the full guide.
+
+- **Problem**: `API Error: Invalid Credential` (403).
+  - **Cause**: the API key is not accepted — often it was invalidated (password change, account
+    deletion, the API Key Certificate being introduced), or the value carries **quotes** from the
+    `.env` file and they end up in the request.
+  - **Solution**: mint a new key with `type=keygen` and store it without quotes.
+- **Problem**: A new certificate is imported but the firewall keeps serving the old one.
+  - **Cause**: no `ssl-tls-service-profile` referenced a certificate whose name starts with the
+    domain, so there was nothing to repoint. Logged as a warning, not an error.
+  - **Solution**: bind the profile to a certificate named after the domain once, by hand.
+
 ## Windows RDS (`rds` provider)
 See `docs/rds_provider.md` for the full guide. Most common failures:
 

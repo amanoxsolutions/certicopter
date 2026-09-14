@@ -36,7 +36,7 @@ The project uses a plugin-based kind of architecture with separate executor file
 
 #### Nutanix Executor
 - **File**: `nutanix_executor.py`
-- **Purpose**: Manages certificates for Nutanix clusters
+- **Purpose**: Manages certificates for Nutanix Prism, via the v4 `clustermgmt` API
 
 #### Palo Alto Networks Executor
 - **File**: `paloalto_executor.py`
@@ -46,17 +46,24 @@ The project uses a plugin-based kind of architecture with separate executor file
 - **File**: `vsphere_executor.py`
 - **Purpose**: Manages certificates for vSphere environments
 
-#### Rubrik Executor
-- **File**: `rubrik_executor.py`
-- **Purpose**: Manages certificates for Rubrik CDM
-
 #### HYCU Executor
 - **File**: `hycu_executor.py`
-- **Purpose**: Manages certificates for HYCU SaaS
+- **Purpose**: Manages certificates for HYCU
 
 #### VAMax Loadbalancer Executor
 - **File**: `vamax_executor.py`
-- **Purpose**: Manages certificates for VAMax loadbalancers$
+- **Purpose**: Manages certificates for VAMax loadbalancers
+
+#### Windows RDS Executor
+- **File**: `rds_executor.py`
+- **Purpose**: Applies certificates to a Windows RDS deployment over WinRM
+
+#### Rubrik Security Cloud Executors
+- **Files**: `rubrik_rsc_executor.py`, `nutanix_rsc_executor.py`
+- **Purpose**: Talk to Rubrik Security Cloud over GraphQL. The former renews a Rubrik appliance's own
+  certificate, the latter registers a Prism Central certificate with Rubrik.
+- **Note**: the retired CDM-REST `rubrik_executor.py` lives in `archive/`, as does the v1 Nutanix
+  executor.
 
 ### 3. Utility Modules
 
@@ -98,11 +105,8 @@ The project uses a plugin-based kind of architecture with separate executor file
 
 #### `requirements.txt`
 - Core dependencies
-- Essential packages needed for basic functionality
-
-#### `requirements_dev.txt`
-- Additional dependencies
-- Tools and packages needed for development
+- The Certbot DNS plugin is **not** listed here. Pass it at build time via the `EXTRA_PIP_PACKAGES`
+  build argument, so the file stays generic.
 
 ### 7. Testing and Validation
 
@@ -137,7 +141,7 @@ The project uses a plugin-based kind of architecture with separate executor file
    - CRITICAL: Critical system failures
 
 2. **Log Outputs**
-   - File logging (`app_certicopter.log`)
+   - File logging (path from the `LOG_OUTPUT_DIR` environment variable)
    - Console output
    - System logging (if configured)
 

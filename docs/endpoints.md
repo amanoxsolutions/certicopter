@@ -4,35 +4,46 @@ This document provides a comprehensive overview of all API endpoints used in the
 
 ## Nutanix Endpoints
 
+v4 `clustermgmt` API. Requires Prism Central 2025.2 / Prism Element 7.3 — older versions answer
+HTTP 404. See `docs/nutanix_provider.md`.
+
 ### Base URL
 ```
-https://{domain}:9440
+https://{prism_central}:9440/api/clustermgmt/v4.2/config/clusters
 ```
+
+All calls go to **Prism Central**, even when the certificate is for a managed cluster. Every request
+carries `X-Ntnx-Api-Key` — the legacy v1 endpoints supported HTTP Basic only, which is why this
+provider moved.
 
 ### Endpoints
 
-1. **Get Certificate Information**
-   - **URL**: `/PrismGateway/services/rest/v1/keys/pem`
+1. **List Clusters** (only when `cluster_ext_id` is not configured)
+   - **URL**: `/` (the base URL)
    - **Method**: GET
-   - **Headers**:
-     - `Accept: application/json`
-     - `Content-Type: application/json`
-     - `Authorization: Basic {base64_encoded_credentials}`
-   - **Purpose**: Retrieves current certificate information
+   - **Parameters**: `$limit` (100; the maximum)
+   - **Purpose**: Resolves the target cluster's UUID by name or FQDN
+   - **Permission**: *View Cluster*
 
-2. **Import New Certificate**
-   - **URL**: `/PrismGateway/services/rest/v1/keys/pem/import`
-   - **Method**: POST
+2. **Get SSL Certificate**
+   - **URL**: `/{clusterExtId}/ssl-certificate`
+   - **Method**: GET
+   - **Purpose**: Read the current certificate — used to obtain the **ETag** the update requires
+   - **Permission**: *View Cluster SSL Certificate*
+   - **Rate limit**: 5 requests per minute
+
+3. **Update SSL Certificate**
+   - **URL**: `/{clusterExtId}/ssl-certificate`
+   - **Method**: PUT
    - **Headers**:
-     - `Accept: application/json`
-     - `Content-Type: multipart/form-data`
-     - `Authorization: Basic {base64_encoded_credentials}`
-   - **Body**: Form data with:
-     - `keyType: RSA_2048`
-     - `key`: Private key file
-     - `cert`: Certificate file
-     - `caChain`: CA chain file
-   - **Purpose**: Imports a new SSL certificate
+     - `If-Match: {etag}` — without it the server answers HTTP 428, with a stale one HTTP 412
+     - `NTNX-Request-Id: {uuid}` — idempotence token, makes a retry safe
+   - **Body** (JSON, Base64-encoded PEM):
+     - `privateKey`, `publicCertificate`, `caChain`
+     - `privateKeyAlgorithm: RSA_2048`
+   - **Response**: HTTP **202** plus a task reference — the operation is asynchronous
+   - **Permission**: *Update Cluster SSL Certificate*
+   - **Rate limit**: 1 request per minute
 
 ## Palo Alto Networks Endpoints
 
@@ -43,17 +54,14 @@ https://{domain}/api
 
 ### Endpoints
 
-0. **Generate API Key** (optional — only when no API token was provided)
+0. **Generate API Key** — run **once, by hand**; Certicopter never calls this
    - **URL**: `/api`
-   - **Method**: GET
-   - **Parameters**:
-     - `type`: keygen
-     - `user`: username
-     - `password`: password
+   - **Method**: POST
+   - **Parameters**: `type=keygen`, `user`, `password`
    - **Response**: `<response status="success"><result><key>{api_token}</key></result></response>`
-   - **Purpose**: Derives the PAN-OS API key from username + password. Idempotent — the same
-     credentials (and unchanged device master key) always return the same key, so Certicopter can
-     call it on every run when `API_TOKEN` is empty. See `paloalto_executor.generate_new_api_key`.
+   - **Purpose**: Mints the PAN-OS API key. Certicopter takes the key only, so the account password
+     stays out of the secret store. Idempotent — the same credentials and device master key always
+     return the same key. See `docs/paloalto_provider.md`.
 
 1. **Get Certificate Information**
    - **URL**: `/api`
@@ -119,8 +127,9 @@ https://{domain}/api
    - **Parameters**:
      - `key`: API token
      - `type`: "commit",
-     - `cmd`: <commit></commit>
-   - **Purpose**: Commits all configuration changes
+     - `cmd`: `<commit><partial><admin><member>{username}</member></admin></partial></commit>`
+   - **Purpose**: Commits Certicopter's own changes. Falls back to a full `<commit></commit>` when no
+     username is configured, which also promotes unfinished changes by other administrators.
 
 ## VMware vSphere Endpoints
 
@@ -321,7 +330,7 @@ https://{domain}:9443
 ## Common Authentication Methods
 
 1. **Basic Authentication**
-   - Used by: Nutanix, vSphere, VAMax Loadbalancer
+   - Used by: vSphere, VAMax Loadbalancer
    - Format: `Basic {base64_encoded_username:password}`
 
 2. **Bearer Token Authentication**
@@ -329,7 +338,7 @@ https://{domain}:9443
    - Format: `Bearer {api_token}`
 
 3. **API Key Authentication**
-   - Used by: Palo Alto Networks
+   - Used by: Palo Alto Networks (`key` parameter), Nutanix (`X-Ntnx-Api-Key` header)
    - Format: URL parameter `key={api_token}`
 
 ## Common Response Codes

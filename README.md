@@ -93,6 +93,8 @@ Follow these steps to get the tool up and running:
 2. **System Access**
    - Access to target systems
    - API tokens or credentials for authentication
+   - Nutanix: an IAM **service account with an API key** in Prism Central, and Prism Central 2025.2 / Prism Element 7.3 or newer
+   - Palo Alto Networks: an **API key** for a dedicated admin account (no password is stored)
    - Windows RDS: a **domain** account with RDS deployment management rights (for `Set-RDCertificate` over WinRM)
    - Rubrik Security Cloud (`*_rsc` providers): an RSC **service account** (`RSC_*` credentials)
 
@@ -237,7 +239,7 @@ The application uses a JSON-based configuration file (`config.json`) with the fo
 }
 ```
 
-> 📌 The exact `*_env_var` keys depend on the provider — e.g. `paloalto` uses `api_token`/`username`/`password`/`passphrase`, `rds` uses `connection_broker`/`username`/`password`/`pfx_passphrase`, and `rubrik_rsc` uses `cluster_name`. The guided setup writes the correct keys per provider into `env_template.env`.
+> 📌 The exact `*_env_var` keys depend on the provider — `nutanix` uses `prism_central`/`api_key`/`cluster_ext_id` (no username or password), `paloalto` uses `api_token`/`username`/`passphrase`, `rds` uses `connection_broker`/`username`/`password`/`pfx_passphrase`, and `rubrik_rsc` uses `cluster_name`. The guided setup writes the correct keys per provider into `env_template.env`.
 >
 > The `rubrik_rsc` and `nutanix_rsc` providers additionally require the **global** Rubrik Security Cloud credentials `RSC_CLIENT_ID`, `RSC_CLIENT_SECRET`, `RSC_ACCESS_TOKEN_URI`, `RSC_GRAPHQL_URL` (read directly from the environment, not per instance).
 
@@ -250,8 +252,10 @@ Documentation for this project can be found in the `docs/` directory:
 
 - `app_architecture` - Explanation how the application in general and it's components work
 - `coding_guidelines.md` - Coding standards and best practices
-- `enpoints.md` - API documentation and endpoints
+- `endpoints.md` - API documentation and endpoints
 - `common_errors.md` - List of most common errors that can happen during execution
+- `nutanix_provider.md` - Nutanix Prism provider (v4 clustermgmt API, IAM API key)
+- `paloalto_provider.md` - Palo Alto Networks provider (PAN-OS API, API key, scoped commit)
 - `rds_provider.md` - Windows Remote Desktop Services provider (WinRM / CredSSP / `Set-RDCertificate`)
 - `rsc_providers.md` - Rubrik Security Cloud providers (`rubrik_rsc` appliance web cert + `nutanix_rsc` Prism Central → Rubrik, GraphQL)
 
