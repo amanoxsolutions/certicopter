@@ -26,73 +26,68 @@ DEVICE_NAME = "localhost.localdomain"
 class PaloAltoCertificateManager(CertificateManager):
     @staticmethod
     def get_required_parameters():
-        # api_token, username and password are resolved but may be empty: either the user supplies a
-        # pre-generated api_token, OR they supply username + password and Certicopter generates the
-        # api_token at runtime (see ensure_api_token). Marking them all required just means their
-        # {key}_env_var entries are read from config.json; empty values are tolerated.
-        return ["domain", "api_token", "username", "password", "passphrase"]
+        # username may be empty; it only scopes the commit. See docs/paloalto_provider.md.
+        return ["domain", "api_token", "username", "passphrase"]
 
-    def __init__(self, domain, api_token, username, password, passphrase):
+    def __init__(self, domain, api_token, username, passphrase):
         self.domain = domain
-        self.api_token = api_token
-        self.username = username
-        self.password = password
+        # Verify the target's TLS certificate unless this provider is listed in
+        # CERTICOPTER_INSECURE_BOOTSTRAP (see certbot_utils.tls_verify).
+        self.tls_verify = tls_verify("paloalto")
+        # Blank means absent - username in particular decides scoped vs full commit.
+        self.api_token = (api_token or "").strip() or None
+        self.username = (username or "").strip() or None
         self.passphrase = passphrase
 
         self.url_api = f"https://{self.domain}/api"
         logger.debug(f"API url: {self.url_api}")
 
-    # Generate a PAN-OS API key from username + password via the keygen endpoint. PAN-OS keygen is
-    # idempotent (same credentials + device master key -> same key), so this is safe to call on every
-    # run. Only invoked when no api_token was provided (see ensure_api_token).
-    def generate_new_api_key(self):
-        if not (self.username and self.password):
-            logger.error(f"Cannot generate an API key for {self.domain}: username and/or password are missing.")
-            raise ValueError("Missing username/password for API key generation")
+    # API key only - minting one needs the account password, which stays out of the secret store.
+    # docs/paloalto_provider.md shows how to generate it.
+    def ensure_api_token(self):
+        if not self.api_token:
+            logger.error(f"No API token for {self.domain}. Generate one with a type=keygen call and set the API_TOKEN env var - see docs/paloalto_provider.md.")
+            raise ValueError("Missing PaloAlto API token")
 
+        self.verify_api_token()
+
+    def verify_api_token(self):
+        # Otherwise the token is first exercised by the import, after a certificate was issued -
+        # a rejected one would waste it against the Let's Encrypt rate limit.
         params = {
-            "type": "keygen",
-            "user": self.username,
-            "password": self.password
+            "key": self.api_token,
+            "type": "config",
+            "action": "get",
+            "xpath": "/config/shared/certificate"
         }
 
-        response_api_key = requests.get(url=self.url_api, params=params, verify=False)
-        logger.debug(f"API key response status code: {response_api_key.status_code}")
+        response = requests.get(url=self.url_api, params=params, verify=self.tls_verify)
 
-        # Successful response: <response status="success"><result><key>...</key></result></response>
-        root = ET.fromstring(response_api_key.text)
-        if root.attrib.get("status") != "success":
-            logger.error(f"Couldn't generate an API key for {self.domain}. API response:\n{response_api_key.text}")
-            raise ValueError("API key generation failed")
+        # PAN-OS reports auth and permission failures inside the XML, not only via HTTP status.
+        try:
+            status = ET.fromstring(response.text).attrib.get("status")
+        except ET.ParseError:
+            status = None
 
-        key_element = root.find(".//key")
-        if key_element is None or not key_element.text:
-            logger.error(f"API key generation response for {self.domain} contained no key.")
-            raise ValueError("No key in API key generation response")
+        if response.status_code != 200 or status != "success":
+            logger.error(
+                f"The configured API token for {self.domain} was rejected before any certificate was issued. "
+                f"HTTP {response.status_code}: {response.text}"
+            )
+            raise RuntimeError("PaloAlto API token validation failed")
 
-        logger.info(f"Generated a new API key for {self.domain}")
-        return key_element.text
-
-    # Ensure self.api_token holds a usable key before any authenticated API call. If the api_token env
-    # var already has a value it is used as-is (no generation); only when it is empty do we fall back
-    # to generating one from username + password.
-    def ensure_api_token(self):
-        if self.api_token:
-            logger.debug(f"Using the provided API token for {self.domain}")
-            return
-
-        logger.info(f"No API token provided for {self.domain}; generating one from username/password")
-        self.api_token = self.generate_new_api_key()
+        logger.debug(f"API token for {self.domain} accepted")
 
     ### Logic how to renew a certificate for PaloAlto instances ###
 
     def execute_test(self):
-        logger.info(f"PaloAlto instance parameters: Domain: {self.domain} and API_Token: {self.api_token} is provided.")
+        # Never log the key itself.
+        logger.info(f"PaloAlto instance parameters: Domain: {self.domain}, authenticating with an API key.")
 
     def execute_certificate_renewal(self):
 
         try:
-            # Make sure we have an API key (provided one, or generated from username/password)
+            # Reject a bad token before a certificate is issued for it
             self.ensure_api_token()
 
             # PAN-OS requires a non-empty passphrase to import the keypair; fail early and clearly
@@ -159,7 +154,7 @@ class PaloAltoCertificateManager(CertificateManager):
             "xpath": "/config/shared/certificate"
         }
 
-        get_certificate_information_response = requests.get(url=self.url_api, params=params)
+        get_certificate_information_response = requests.get(url=self.url_api, params=params, verify=self.tls_verify)
 
         if get_certificate_information_response.status_code != 200:
             logger.error(f"Couldn't not retrieve certificate information. API response:\n{get_certificate_information_response.text}")
@@ -183,7 +178,7 @@ class PaloAltoCertificateManager(CertificateManager):
             "passphrase": self.passphrase
         }
 
-        post_certificate_response = requests.post(url=self.url_api, params=params, files=files)
+        post_certificate_response = requests.post(url=self.url_api, params=params, files=files, verify=self.tls_verify)
 
         if ET.fromstring(post_certificate_response.text).attrib.get("status") != "success":
             logger.error(f"Couldn't post the new certificate. API response:\n {post_certificate_response.text}")
@@ -201,7 +196,7 @@ class PaloAltoCertificateManager(CertificateManager):
             "action": "get",
             "xpath": xpath
         }
-        response = requests.get(url=self.url_api, params=params, verify=False)
+        response = requests.get(url=self.url_api, params=params, verify=self.tls_verify)
         root = ET.fromstring(response.text)
         if root.attrib.get("status") != "success":
             logger.warning(f"Config get for xpath '{xpath}' returned a non-success response:\n{response.text}")
@@ -262,7 +257,7 @@ class PaloAltoCertificateManager(CertificateManager):
                 "xpath": reference_xpath,
                 "element": f"<certificate>{new_certificate_name}</certificate>"
             }
-            repoint_response = requests.post(url=self.url_api, params=params, verify=False)
+            repoint_response = requests.post(url=self.url_api, params=params, verify=self.tls_verify)
 
             if ET.fromstring(repoint_response.text).attrib.get("status") != "success":
                 logger.error(f"Couldn't repoint profile to the new certificate ({reference_xpath}). API response:\n{repoint_response.text}")
@@ -313,7 +308,7 @@ class PaloAltoCertificateManager(CertificateManager):
             "xpath": f"/config/shared/certificate/entry[@name='{old_certificate_name}']"
         }
 
-        delete_certificate_response = requests.post(url=self.url_api, params=params, verify=False)
+        delete_certificate_response = requests.post(url=self.url_api, params=params, verify=self.tls_verify)
 
         if ET.fromstring(delete_certificate_response.text).attrib.get("status") != "success":
             logger.error(f"Couldn't delete the old certificate '{old_certificate_name}'. API response:\n{delete_certificate_response.text}")
@@ -322,13 +317,25 @@ class PaloAltoCertificateManager(CertificateManager):
         logger.debug(f"Successfully deleted the old certificate '{old_certificate_name}'")
 
     def commit_certificate(self):
+        # A plain <commit/> would promote the entire candidate config, including another admin's
+        # unfinished changes.
+        if self.username:
+            cmd = f"<commit><partial><admin><member>{self.username}</member></admin></partial></commit>"
+        else:
+            cmd = "<commit></commit>"
+            logger.warning(
+                f"No username configured for {self.domain} - committing the full candidate configuration. "
+                f"Any uncommitted change by another administrator goes live with it. Set the USERNAME env "
+                f"var for this system to limit the commit to Certicopter's own changes."
+            )
+
         params = {
             "key": self.api_token,
             "type": "commit",
-            "cmd": "<commit></commit>"
+            "cmd": cmd
         }
 
-        commit_response = requests.get(url=self.url_api, params=params, verify=False)
+        commit_response = requests.get(url=self.url_api, params=params, verify=self.tls_verify)
 
         if ET.fromstring(commit_response.text).attrib.get("status") != "success":
             logger.error(f"Couldn't commit the changes. API response:\n {commit_response.text}")
