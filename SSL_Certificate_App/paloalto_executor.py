@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 import requests
 
 # Local imports
+import config_manager
 from certbot_utils import *
 from certificatemanager_abc import CertificateManager
 
@@ -104,9 +105,11 @@ class PaloAltoCertificateManager(CertificateManager):
             create_instance_certificate(domain=self.domain, key_type="rsa")
 
             try:
-                # The following two commands encrypt the private key with AES256 and set a password for it with the given passphrase
-                os.system(f"openssl rsa -aes256 -in /etc/letsencrypt/live/{self.domain}/privkey.pem -out /etc/letsencrypt/live/{self.domain}/privkeynew.pem -passout pass:{self.passphrase}")
-                os.system(f"mv /etc/letsencrypt/live/{self.domain}/privkeynew.pem /etc/letsencrypt/live/{self.domain}/privkey.pem")
+                # The following two commands encrypt the private key with AES256 and set a password for it with the given passphrase.
+                # Use the Certbot config dir under DEFAULT_CERTIFICATE_FOLDER (where the cert was actually issued), not the system /etc/letsencrypt.
+                live_dir = f"{config_manager.DEFAULT_CERTIFICATE_FOLDER}/etc/letsencrypt/live/{self.domain}"
+                os.system(f"openssl rsa -aes256 -in {live_dir}/privkey.pem -out {live_dir}/privkeynew.pem -passout pass:{self.passphrase}")
+                os.system(f"mv {live_dir}/privkeynew.pem {live_dir}/privkey.pem")
             
             except ValueError:
                 logger.error(f"Couldnt encrypt the private key.")
