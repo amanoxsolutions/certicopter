@@ -134,6 +134,20 @@ def get_certificate_manager_class(provider: str) -> str:
     
     return CERTIFICATE_MANAGER_MAP[provider]
 
+def get_additional_domains(instance: Dict[str, str]) -> Optional[str]:
+
+    # Resolve the optional additional domains (comma-separated) of an instance, independent of its provider.
+    env_var_name = instance.get("additional_domains_env_var")
+    if env_var_name is None:
+        return None
+
+    # A referenced but empty variable is an error, otherwise a domain would silently disappear from the certificate.
+    additional_domains = os.getenv(env_var_name)
+    if not additional_domains:
+        raise ValueError(f"Environment variable {env_var_name} is configured but empty")
+
+    return additional_domains
+
 def get_instance_config(instance: Dict[str, str], required_parameters: List[str]) -> Dict[str, str]:
 
     # Extract and resolve environment variables for an instance configuration.

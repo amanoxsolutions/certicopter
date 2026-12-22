@@ -104,7 +104,7 @@ class RubrikRscCertificateManager(CertificateManager):
 
         try:
             # Get the SSL certificate from Let's Encrypt with Certbot
-            create_instance_certificate(domain=self.domain, key_type="rsa")
+            create_instance_certificate(domain=self.domain, key_type="rsa", additional_domains=self.additional_domains)
 
             # The appliance's web certificate needs the full chain plus the private key
             fullChain_path, key_path = certificate_paths(

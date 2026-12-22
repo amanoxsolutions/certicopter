@@ -8,6 +8,9 @@ class CertificateManager(ABC):
     
     # Abstract base class that defines the structure for all providers.
     
+    # Optional further domains for the certificate of this instance (comma-separated), set from the config.json
+    additional_domains = None
+
     @staticmethod
     @abstractmethod
     def get_required_parameters() -> list:
