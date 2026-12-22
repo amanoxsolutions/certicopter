@@ -138,6 +138,8 @@ Follow these steps to get the tool up and running:
 
 > 📌 If you do not have a dedicated infrastructure or system for securely storing and managing your credentials (and providing them as environment variables), you can create a `.env` file. Then, add the `'env_file'` tag to the `docker-compose.yml` file to use this method.
 
+> 📌 **Additional domains (optional):** Every instance can receive a certificate with further Subject Alternative Names. Add `"additional_domains_env_var": "<PROVIDER>_SYSTEM_1_ADDITIONAL_DOMAINS"` to the instance in `SSL_Certificate_App/config.json` and provide the domains comma-separated in that environment variable, e.g. `portal.example.com,app.example.com`. The DNS zones of all domains must be managed by the configured hosting provider. `nutanix_rsc` reuses the certificate of the `nutanix` instance, so configure them there.
+
 5. Enable Hosting Provider Plugin
     - Go to the `SSL_Certificate_App/requirements.txt` and activate the plugin depending on what hosting provider you have chosen
     - To activate it, remove the `#` in front of your `certbot-dns-exampleprovider`
