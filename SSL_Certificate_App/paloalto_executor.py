@@ -101,7 +101,7 @@ class PaloAltoCertificateManager(CertificateManager):
                 raise ValueError("Missing passphrase for PaloAlto keypair import")
 
             # Get the SSL certificate from Let's Encrypt with Certbot
-            create_instance_certificate(domain=self.domain, key_type="rsa")
+            create_instance_certificate(domain=self.domain, key_type="rsa", additional_domains=self.additional_domains)
 
             try:
                 # The following two commands encrypt the private key with AES256 and set a password for it with the given passphrase

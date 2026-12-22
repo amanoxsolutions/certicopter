@@ -50,7 +50,7 @@ class HYCUCertificateManager(CertificateManager):
         try:
 
             # Get the SSL certificate from Let's Encrypt with Certbot
-            create_instance_certificate(domain=self.domain, key_type="ecdsa")
+            create_instance_certificate(domain=self.domain, key_type="ecdsa", additional_domains=self.additional_domains)
 
             # Open necessary files
             key_path, cert_path, caChain_path, hycu_path  = certificate_paths(domain=self.domain, requested_paths=["key_path", "cert_path", "caChain_path", "hycu_path"])

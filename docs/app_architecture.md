@@ -28,7 +28,11 @@ This function coordinates all other functions that are needed for the renewal of
 
 Is a static method which is used to retrieve the needed configuration parameters from the config.json.
 
-4. All other functions
+4. **additional_domains** attribute
+
+Holds the optional further domains of an instance. It is set for every provider in the "renew_system_certificates.py" file and must be passed on to "create_instance_certificate".
+
+5. All other functions
 
 Fulfill a specific task in the renewal process (depending on the providers specific requirements) and get called or executed by the "execute_certificate_renewal" function.
 

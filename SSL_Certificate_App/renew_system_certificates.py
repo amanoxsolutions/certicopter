@@ -24,6 +24,7 @@ from config_manager import (
     load_configuration_file,
     get_provider_instances,
     get_certificate_manager_class,
+    get_additional_domains,
     get_instance_config
 )
 
@@ -111,6 +112,7 @@ def renew_instance_certificate(
                 
             # Initialize and execute certificate renewal
             certificate_manager = certificate_manager_class(**instance_config)
+            certificate_manager.additional_domains = get_additional_domains(instance)
             logger.info(f"Executing SSL certificate renewal for {domain}")
             certificate_manager.execute_certificate_renewal()
 

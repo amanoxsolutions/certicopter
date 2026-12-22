@@ -49,7 +49,7 @@ class VSphereCertificateManager(CertificateManager):
 
         try:
             # Get the SSL certificate from Let's Encrypt with Certbot
-            create_instance_certificate(self.domain, key_type="rsa")
+            create_instance_certificate(self.domain, key_type="rsa", additional_domains=self.additional_domains)
 
             # Get the required paths
             key_path, cert_path, caChain_path, rootChain_path, vsphereSSL_path = certificate_paths(domain=self.domain, requested_paths=["key_path", "cert_path", "caChain_path", "rootChain_path", "vsphereSSL_path"])
